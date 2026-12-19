@@ -127,6 +127,8 @@
       background: linear-gradient(115deg, #153f39 0%, #176457 55%, #329579 100%);
     }
     .cover-art { width: 100%; height: 100%; display: block; }
+    .cover-monogram { animation: monogram-in .5s ease-out both; }
+    @keyframes monogram-in { from { opacity: 0; } to { opacity: 1; } }
     .cover-label {
       position: absolute;
       top: 19px;
@@ -161,14 +163,25 @@
     .skill-list { display: flex; flex-wrap: wrap; gap: 9px; margin: 0; padding: 0; list-style: none; }
     .skill {
       gap: 8px;
-      padding: 8px 12px;
+      min-height: 44px;
+      padding: 8px 13px;
       border: 1px solid var(--line);
       border-radius: 10px;
       background: var(--chip);
+      color: var(--ink);
+      font: inherit;
       font-size: 14px;
       font-weight: 600;
+      cursor: pointer;
     }
     .skill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
+    .skill:hover, .skill[aria-expanded="true"] { border-color: var(--accent); }
+    .skill[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
+    .skill-hint { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+    .skill-detail { margin-top: 14px; padding: 12px 14px; border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: var(--chip); }
+    .skill-detail[hidden] { display: none; }
+    .skill-detail h3 { margin: 0 0 4px; font-size: 15px; }
+    .skill-detail p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
     .connect { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
     .email-row, .social-links { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
     .email-row { justify-content: space-between; }
@@ -222,7 +235,7 @@
       .cover-label { left: 18px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition: none !important; }
+      *, *::before, *::after { transition: none !important; animation: none !important; }
     }
   </style>
 </head>
@@ -251,15 +264,18 @@
               </pattern>
             </defs>
             <path d="M0 0h510v148H0z" fill="url(#dots)"/>
-            <g transform="translate(369 80) rotate(-24)" stroke="#baf5d9" stroke-width="1.2" opacity=".65">
-              <ellipse rx="128" ry="25"/><ellipse rx="128" ry="39"/>
-              <ellipse rx="128" ry="54"/><ellipse rx="128" ry="70"/>
-              <ellipse rx="128" ry="86"/><ellipse rx="128" ry="103"/>
+            <g stroke="#baf5d9" stroke-width="1.2" opacity=".45">
+              <path d="M300 74 336 24h106l36 50-36 50H336z"/>
+              <path d="M290 74 330 16h118l40 58-40 58H330z"/>
+              <path d="M280 74 324 8h130l44 66-44 66H324z"/>
             </g>
-            <circle cx="448" cy="29" r="4" fill="#d3ffe8"/>
+            <g class="cover-monogram" stroke="#d3ffe8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M381 43h-33l-10 10v12l10 9h23l10 9v12l-10 10h-33"/>
+              <path d="M398 43v62m39-62-38 34 38 28"/>
+            </g>
             <path d="M0 127c74-21 126-24 197-10" stroke="#a4e8ca" stroke-opacity=".35"/>
           </svg>
-          <span class="cover-label">Profile / 01</span>
+          <span class="cover-label">SK / Profile</span>
         </div>
         <div class="card-content">
           <div class="avatar" aria-hidden="true">SK</div>
@@ -271,10 +287,15 @@
               Technical skills
             </h2>
             <ul class="skill-list">
-              <li class="skill" style="--dot: #3984bb">Python</li>
-              <li class="skill" style="--dot: #d27543">Java</li>
-              <li class="skill" style="--dot: #28a9c5">ReactJS</li>
+              <li><button class="skill" type="button" data-skill="python" style="--dot: #3984bb" aria-expanded="false" aria-controls="skill-detail">Python</button></li>
+              <li><button class="skill" type="button" data-skill="java" style="--dot: #d27543" aria-expanded="false" aria-controls="skill-detail">Java</button></li>
+              <li><button class="skill" type="button" data-skill="react" style="--dot: #28a9c5" aria-expanded="false" aria-controls="skill-detail">ReactJS</button></li>
             </ul>
+            <p class="skill-hint">Select a skill to see a highlight.</p>
+            <div class="skill-detail" id="skill-detail" hidden>
+              <h3 id="skill-detail-title"></h3>
+              <p id="skill-detail-text"></p>
+            </div>
           </section>
           <section class="connect" aria-labelledby="connect-heading">
             <h2 class="section-title" id="connect-heading">Connect</h2>
@@ -323,6 +344,56 @@
     });
     systemTheme.addEventListener('change', event => {
       if (!hasChoice) setTheme(event.matches ? 'dark' : 'light');
+    });
+
+    const skillHighlights = {
+      python: {
+        title: 'Python',
+        text: 'Completed IBM’s Machine Learning with Python certification. My IPL forecasting research explored logistic regression, SVM and random forest.'
+      },
+      java: {
+        title: 'Java',
+        text: 'Built a real-time chat application with Spring Boot and WebSocket.'
+      },
+      react: {
+        title: 'ReactJS',
+        text: 'Developed a responsive React frontend for a MERN blogging app, connected to an Express.js API and MongoDB.'
+      }
+    };
+    const skillButtons = [...document.querySelectorAll('[data-skill]')];
+    const skillDetail = document.getElementById('skill-detail');
+    const skillDetailTitle = document.getElementById('skill-detail-title');
+    const skillDetailText = document.getElementById('skill-detail-text');
+    let activeSkill = null;
+
+    function closeSkillDetail() {
+      if (activeSkill) activeSkill.setAttribute('aria-expanded', 'false');
+      activeSkill = null;
+      skillDetail.hidden = true;
+    }
+
+    for (const button of skillButtons) {
+      button.addEventListener('click', () => {
+        if (activeSkill === button) {
+          closeSkillDetail();
+          return;
+        }
+        const highlight = skillHighlights[button.dataset.skill];
+        if (!highlight) return;
+        closeSkillDetail();
+        skillDetailTitle.textContent = highlight.title;
+        skillDetailText.textContent = highlight.text;
+        skillDetail.hidden = false;
+        button.setAttribute('aria-expanded', 'true');
+        activeSkill = button;
+      });
+    }
+    document.querySelector('.skills').addEventListener('keydown', event => {
+      if (event.key === 'Escape' && activeSkill) {
+        const button = activeSkill;
+        closeSkillDetail();
+        button.focus();
+      }
     });
 
     const copyButton = document.getElementById('copy-email');
