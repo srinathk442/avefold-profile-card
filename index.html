@@ -213,6 +213,63 @@
       white-space: nowrap;
       border: 0;
     }
+    .profile-layout {
+      width: min(100%, 980px);
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+      align-items: center;
+      gap: 24px;
+    }
+    .github-explorer {
+      min-width: 0;
+      padding: clamp(20px, 3vw, 30px);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .explorer-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .explorer-eyebrow { margin: 0 0 5px; color: var(--accent); font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    .explorer-title { margin: 0; font-size: clamp(21px, 3vw, 27px); line-height: 1.2; letter-spacing: -.045em; }
+    .refresh-button {
+      flex: none;
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--chip);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .refresh-button:hover:not(:disabled) { border-color: var(--accent); }
+    .refresh-button:disabled { opacity: .65; cursor: wait; }
+    .github-status { min-height: 20px; margin: 12px 0 16px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .github-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 22px; }
+    .stat { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--chip); }
+    .stat dt { color: var(--muted); font-size: 13px; }
+    .stat dd { margin: 3px 0 0; font-size: 25px; font-weight: 750; line-height: 1.2; }
+    .repo-list { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+    .repo-link {
+      display: block;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      color: var(--ink);
+      text-decoration: none;
+      overflow-wrap: anywhere;
+    }
+    .repo-link:hover { border-color: var(--accent); background: var(--chip); }
+    .repo-name { color: var(--accent); font-size: 15px; font-weight: 700; }
+    .repo-description { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .repo-language { display: block; margin-top: 7px; color: var(--muted); font-size: 12px; font-weight: 600; }
+    .explorer-fallback { color: var(--accent); font-size: 14px; font-weight: 650; }
+    [hidden] { display: none !important; }
+    @media (max-width: 860px) {
+      .profile-layout { width: min(100%, 510px); grid-template-columns: minmax(0, 1fr); }
+    }
     @media (max-width: 480px) {
       .page { padding: 16px 16px 24px; }
       main { padding: 32px 0 16px; }
@@ -220,6 +277,7 @@
       .cover { height: 125px; }
       .card-content { padding: 0 22px 24px; }
       .cover-label { left: 18px; }
+      .github-explorer { border-radius: 20px; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition: none !important; }
@@ -242,6 +300,7 @@
       </button>
     </header>
     <main>
+      <div class="profile-layout">
       <article class="profile-card" aria-labelledby="profile-name">
         <div class="cover" aria-hidden="true">
           <svg class="cover-art" viewBox="0 0 510 148" preserveAspectRatio="xMidYMid slice" fill="none">
@@ -299,6 +358,28 @@
           </section>
         </div>
       </article>
+      <section class="github-explorer" aria-labelledby="github-heading">
+        <div class="explorer-header">
+          <div>
+            <p class="explorer-eyebrow">GitHub</p>
+            <h2 class="explorer-title" id="github-heading">Project Explorer</h2>
+          </div>
+          <button class="refresh-button" id="github-refresh" type="button">Refresh</button>
+        </div>
+        <p class="github-status" id="github-status" role="status" aria-live="polite">Loading GitHub activity…</p>
+        <div id="github-results" hidden>
+          <dl class="github-stats">
+            <div class="stat"><dt>Public repos</dt><dd id="repo-count">—</dd></div>
+            <div class="stat"><dt>Followers</dt><dd id="follower-count">—</dd></div>
+          </dl>
+          <h3 class="section-title">Newest repositories</h3>
+          <ul class="repo-list" id="repo-list"></ul>
+          <p id="no-repos" class="github-status" hidden>No public repositories found.</p>
+        </div>
+        <a class="explorer-fallback" id="github-fallback" href="https://github.com/srinathk442" target="_blank" rel="noopener noreferrer" hidden>View GitHub profile <span class="visually-hidden">(opens in a new tab)</span></a>
+        <noscript><style>#github-status, #github-refresh { display: none; }</style><p>Enable JavaScript to load GitHub activity.</p></noscript>
+      </section>
+      </div>
     </main>
   </div>
   <script>
@@ -374,6 +455,140 @@
         showFeedback('Couldn’t copy. Select the email address to copy it.', 5000);
       }
     });
+
+    const githubUser = 'srinathk442';
+    const githubCacheKey = 'profile-github-explorer-v1';
+    const githubCacheLifetime = 15 * 60 * 1000;
+    const githubStatus = document.getElementById('github-status');
+    const githubResults = document.getElementById('github-results');
+    const githubRefresh = document.getElementById('github-refresh');
+    const githubFallback = document.getElementById('github-fallback');
+    const repoList = document.getElementById('repo-list');
+    let lastGitHubData = null;
+    let githubLoading = false;
+
+    function validGitHubData(data) {
+      return data && Number.isFinite(data.savedAt) && data.savedAt > 0 &&
+        data.savedAt <= Date.now() && Number.isSafeInteger(data.publicRepos) && data.publicRepos >= 0 &&
+        Number.isSafeInteger(data.followers) && data.followers >= 0 && Array.isArray(data.repos) &&
+        data.repos.length <= 3 && data.repos.every(repo => repo && typeof repo.name === 'string' && repo.name.length > 0);
+    }
+
+    function readGitHubCache() {
+      try {
+        const data = JSON.parse(localStorage.getItem(githubCacheKey));
+        return validGitHubData(data) ? data : null;
+      } catch (_) { return null; }
+    }
+
+    function renderGitHub(data) {
+      document.getElementById('repo-count').textContent = data.publicRepos.toLocaleString();
+      document.getElementById('follower-count').textContent = data.followers.toLocaleString();
+      repoList.replaceChildren();
+      for (const repo of data.repos) {
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.className = 'repo-link';
+        link.href = `https://github.com/${githubUser}/${encodeURIComponent(repo.name)}`;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        const name = document.createElement('span');
+        name.className = 'repo-name';
+        name.textContent = repo.name;
+        const newTab = document.createElement('span');
+        newTab.className = 'visually-hidden';
+        newTab.textContent = ' (opens in a new tab)';
+        name.appendChild(newTab);
+        const description = document.createElement('span');
+        description.className = 'repo-description';
+        description.textContent = typeof repo.description === 'string' && repo.description.trim()
+          ? repo.description : 'No description provided.';
+        const language = document.createElement('span');
+        language.className = 'repo-language';
+        language.textContent = typeof repo.language === 'string' && repo.language.trim()
+          ? repo.language : 'Language not listed';
+        link.append(name, description, language);
+        item.appendChild(link);
+        repoList.appendChild(item);
+      }
+      document.getElementById('no-repos').hidden = data.repos.length > 0;
+      githubResults.hidden = false;
+    }
+
+    function updatedMessage(data) {
+      const date = new Date(data.savedAt).toLocaleString(undefined, {
+        month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+      });
+      return `Updated ${date}.`;
+    }
+
+    async function loadGitHub(force = false) {
+      if (githubLoading) return;
+      const cached = lastGitHubData || readGitHubCache();
+      if (cached) {
+        lastGitHubData = cached;
+        renderGitHub(cached);
+        if (!force && Date.now() - cached.savedAt < githubCacheLifetime) {
+          githubStatus.textContent = updatedMessage(cached);
+          githubFallback.hidden = true;
+          githubRefresh.textContent = 'Refresh';
+          return;
+        }
+      }
+
+      githubLoading = true;
+      githubRefresh.disabled = true;
+      githubRefresh.textContent = 'Refresh';
+      githubResults.setAttribute('aria-busy', 'true');
+      githubStatus.textContent = cached ? 'Refreshing saved GitHub activity…' : 'Loading GitHub activity…';
+      githubFallback.hidden = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        if (navigator.onLine === false) throw new Error('offline');
+        const responses = await Promise.all([
+          fetch(`https://api.github.com/users/${githubUser}`, { signal: controller.signal }),
+          fetch(`https://api.github.com/users/${githubUser}/repos?sort=created&direction=desc&per_page=3&type=owner`, { signal: controller.signal })
+        ]);
+        if (responses.some(response => response.status === 429 ||
+          (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0'))) {
+          throw new Error('rate-limit');
+        }
+        if (responses.some(response => !response.ok)) throw new Error('request-failed');
+        const [profile, repos] = await Promise.all(responses.map(response => response.json()));
+        if (!Array.isArray(repos)) throw new Error('invalid-data');
+        const data = {
+          savedAt: Date.now(),
+          publicRepos: profile.public_repos,
+          followers: profile.followers,
+          repos: repos.slice(0, 3).map(repo => ({
+            name: repo.name, description: repo.description, language: repo.language
+          }))
+        };
+        if (!validGitHubData(data)) throw new Error('invalid-data');
+        lastGitHubData = data;
+        try { localStorage.setItem(githubCacheKey, JSON.stringify(data)); } catch (_) {}
+        renderGitHub(data);
+        githubStatus.textContent = updatedMessage(data);
+      } catch (error) {
+        controller.abort();
+        const reason = navigator.onLine === false ? 'You appear to be offline.'
+          : error.message === 'rate-limit' ? 'GitHub’s request limit was reached.'
+          : 'Live GitHub activity is unavailable.';
+        githubStatus.textContent = cached ? `${reason} Showing saved data. ${updatedMessage(cached)}` : reason;
+        githubFallback.hidden = false;
+        githubRefresh.textContent = 'Try again';
+      } finally {
+        clearTimeout(timeout);
+        githubLoading = false;
+        githubRefresh.disabled = false;
+        githubResults.setAttribute('aria-busy', 'false');
+      }
+    }
+
+    githubRefresh.addEventListener('click', () => loadGitHub(true));
+    window.addEventListener('online', () => loadGitHub());
+    loadGitHub();
   </script>
 </body>
 </html>
